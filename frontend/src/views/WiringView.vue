@@ -7,6 +7,7 @@ import { useResourceStore } from '../stores/resource'
 import StatusTag from '../components/ui/StatusTag.vue'
 import Icon from '../components/ui/Icon.vue'
 import CordHistoryDrawer from '../components/wiring/CordHistoryDrawer.vue'
+import { useViewport } from '../composables/useViewport'
 
 const message = useMessage()
 const dialog = useDialog()
@@ -95,15 +96,22 @@ function fmtTime(ts: string | null | undefined) {
   return ts ? ts.replace('T', ' ').slice(0, 16) : '—'
 }
 
-const cordCols = computed<DataTableColumns<any>>(() => [
+const { isMobile } = useViewport()
+
+const cordCols = computed<DataTableColumns<any>>(() => {
+  /** 手机屏窄：隐藏次要列，保证 A/B 端能完整显示 */
+  const opt: DataTableColumns<any> = isMobile.value ? [] : [
+    { title: '型号', key: 'cord_type', width: 136 },
+    {
+      title: '最后更新', key: 'updated_at', width: 132,
+      render: (r) => h('span', { class: 'dim mono', style: 'font-size:11px' }, fmtTime(r.updated_at)),
+    },
+  ]
+  return [
   { title: '#', key: 'id', width: 56, render: (r) => h('span', { class: 'dim mono' }, String(r.id)) },
-  { title: 'A 端', key: 'a', minWidth: 175, render: (r) => store.portLabel(store.portById[r.port_a_id]) },
-  { title: 'B 端', key: 'b', minWidth: 175, render: (r) => store.portLabel(store.portById[r.port_b_id]) },
-  { title: '型号', key: 'cord_type', width: 136 },
-  {
-    title: '最后更新', key: 'updated_at', width: 132,
-    render: (r) => h('span', { class: 'dim mono', style: 'font-size:11px' }, fmtTime(r.updated_at)),
-  },
+  { title: 'A 端', key: 'a', minWidth: isMobile.value ? 130 : 175, render: (r) => store.portLabel(store.portById[r.port_a_id]) },
+  { title: 'B 端', key: 'b', minWidth: isMobile.value ? 130 : 175, render: (r) => store.portLabel(store.portById[r.port_b_id]) },
+  ...opt,
   {
     title: '记录', key: 'hist', width: 62,
     render: (r) => h(NButton, {
@@ -116,7 +124,8 @@ const cordCols = computed<DataTableColumns<any>>(() => [
     render: (r) => h(NButton, { size: 'tiny', quaternary: true, type: 'error', onClick: () => removeCord(r.id) },
       { default: () => '拆除' }),
   },
-])
+  ]
+})
 
 /* ---------- 盘间连接 ---------- */
 const slotOptions = computed<SelectOption[]>(() =>
@@ -483,7 +492,7 @@ onMounted(async () => {
             <div class="panel-head"><span class="grow">在用跳纤</span><span class="dim">{{ cords.length }} 条</span></div>
             <div class="panel-body no-pad">
               <n-data-table :columns="cordCols" :data="cords" size="small" :bordered="false"
-                            :max-height="480" :row-key="(r: any) => r.id">
+                            :max-height="480" :row-key="(r: any) => r.id" :scroll-x="isMobile ? 480 : 820">
                 <template #empty><n-empty description="暂无在用跳纤" size="small" /></template>
               </n-data-table>
             </div>
@@ -514,7 +523,7 @@ onMounted(async () => {
             <div class="panel-head"><span class="grow">盘间连接记录</span><span class="dim">{{ ics.length }} 条</span></div>
             <div class="panel-body no-pad">
               <n-data-table :columns="icCols" :data="ics" size="small" :bordered="false"
-                            :max-height="480" :row-key="(r: any) => r.id">
+                            :max-height="480" :row-key="(r: any) => r.id" :scroll-x="isMobile ? 420 : 700">
                 <template #empty><n-empty description="暂无盘间连接" size="small" /></template>
               </n-data-table>
             </div>
@@ -919,13 +928,14 @@ onMounted(async () => {
 
 /* ============ 响应式 ============ */
 @media (max-width: 900px) {
-  .grid2 { grid-template-columns: 1fr; }
-  .splice-grid2 { grid-template-columns: 1fr; }
+  .grid2 { grid-template-columns: minmax(0, 1fr); }
+  .splice-grid2 { grid-template-columns: minmax(0, 1fr); }
   .splice-cables { gap: 8px; }
   .splice-cables .sc-item { flex: 1 1 45%; }
   .splice-cables .sc-item :deep(.n-select) { width: 100% !important; }
   .core-body { max-height: 34vh; }
   .rule-modal { width: 94vw; }
+  .rm-rule :deep(.n-select) { width: 100% !important; }
   .rm-th, .rm-tr { grid-template-columns: 30px 1fr 1fr 46px; padding: 6px 8px; }
 }
 </style>

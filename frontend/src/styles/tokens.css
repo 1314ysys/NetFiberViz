@@ -216,7 +216,12 @@ body {
   /* 浮层在手机上适当收窄，避免超出屏幕 */
   .obj-tip, .port-tip { max-width: 82vw; }
 
-  /* 表格：允许横向滚动而不是压缩列宽 */
+  /* 防止栅格子项被内容顶宽导致整页横向溢出 */
+  .panel, .pane, .card, .section { min-width: 0; }
+  .n-grid, .n-grid-item { min-width: 0; }
+
+  /* 表格：容器内横向滚动，不撑破页面 */
+  .n-data-table { max-width: 100%; }
   .n-data-table .n-data-table-base-table-body { overflow-x: auto; }
 
   /* 触摸目标：按钮最小 40px 高 */

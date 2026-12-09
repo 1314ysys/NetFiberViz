@@ -18,6 +18,7 @@ import Breadcrumb from '../components/ui/Breadcrumb.vue'
 import type { Crumb } from '../components/ui/Breadcrumb.vue'
 import CordHistoryDrawer from '../components/wiring/CordHistoryDrawer.vue'
 import { useLongPress } from '../composables/useLongPress'
+import { useViewport } from '../composables/useViewport'
 
 const route = useRoute()
 const router = useRouter()
@@ -266,15 +267,21 @@ function fmtTime(ts: string | null | undefined) {
   return ts ? ts.replace('T', ' ').slice(0, 16) : '—'
 }
 
-const cordCols = computed<DataTableColumns<any>>(() => [
+const { isMobile } = useViewport()
+
+const cordCols = computed<DataTableColumns<any>>(() => {
+  const opt: DataTableColumns<any> = isMobile.value ? [] : [
+    { title: '型号', key: 'cord_type', width: 126 },
+    {
+      title: '最后更新', key: 'updated_at', width: 132,
+      render: (r) => h('span', { class: 'mono dim', style: 'font-size:11px' }, fmtTime(r.updated_at)),
+    },
+  ]
+  return [
   { title: '#', key: 'id', width: 56, render: (r) => h('span', { class: 'mono dim' }, String(r.id)) },
-  { title: 'A 端', key: 'a', minWidth: 170, render: (r) => store.portLabel(store.portById[r.port_a_id]) },
-  { title: 'B 端', key: 'b', minWidth: 170, render: (r) => store.portLabel(store.portById[r.port_b_id]) },
-  { title: '型号', key: 'cord_type', width: 126 },
-  {
-    title: '最后更新', key: 'updated_at', width: 132,
-    render: (r) => h('span', { class: 'mono dim', style: 'font-size:11px' }, fmtTime(r.updated_at)),
-  },
+  { title: 'A 端', key: 'a', minWidth: isMobile.value ? 130 : 170, render: (r) => store.portLabel(store.portById[r.port_a_id]) },
+  { title: 'B 端', key: 'b', minWidth: isMobile.value ? 130 : 170, render: (r) => store.portLabel(store.portById[r.port_b_id]) },
+  ...opt,
   {
     title: '记录', key: 'hist', width: 62,
     render: (r) => h(NButton, {
@@ -297,7 +304,8 @@ const cordCols = computed<DataTableColumns<any>>(() => [
       }),
     }, { default: () => '拆除' }),
   },
-])
+  ]
+})
 
 /* ---------------- 面包屑 ---------------- */
 const crumbs = computed<Crumb[]>(() => {
@@ -435,7 +443,7 @@ function portOf(slot: any): Port | null { return slot.port || null }
         </div>
         <div class="panel-body no-pad">
           <n-data-table :columns="cordCols" :data="scopeCords" size="small" :bordered="false"
-                        :max-height="560" :row-key="(r: any) => r.id" />
+                        :max-height="560" :row-key="(r: any) => r.id" :scroll-x="isMobile ? 470 : 800" />
         </div>
       </section>
     </div>
@@ -498,7 +506,12 @@ function portOf(slot: any): Port | null { return slot.port || null }
 .poll-btn.on { color: var(--c-used); border-color: rgba(34,197,94,.35); background: rgba(34,197,94,.10); }
 .poll-btn:hover { border-color: var(--border-strong); }
 
-.body { flex: 1; display: grid; grid-template-columns: 1fr 420px; gap: 12px; min-height: 0; }
+/* 端口与连接表上下堆叠：连接表列较多，需要整行宽度 */
+.body {
+  flex: 1; display: grid; gap: 12px; min-height: 0;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+}
 .panel { display: flex; flex-direction: column; min-height: 0; }
 .panel-body { overflow: auto; }
 .panel-body.no-pad { padding: 0; }
@@ -553,7 +566,7 @@ function portOf(slot: any): Port | null { return slot.port || null }
 
 /* ============ 响应式 ============ */
 @media (max-width: 900px) {
-  .body { grid-template-columns: 1fr; }
+  .body { grid-template-rows: minmax(0, 0.9fr) minmax(0, 1.1fr); }
   .head { flex-wrap: wrap; gap: 8px; }
   .port { width: 46px; height: 50px; font-size: 10px; }
   .port.slot { width: 48px; height: 48px; }

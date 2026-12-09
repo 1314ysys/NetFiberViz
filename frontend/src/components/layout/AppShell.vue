@@ -237,9 +237,9 @@ onMounted(async () => {
   background: var(--avatar-bg); color: var(--accent);
   font-size: 11px; font-weight: 700; border: 1px solid var(--border-strong);
 }
-.user-txt { display: flex; flex-direction: column; line-height: 1.25; overflow: hidden; }
+.user-txt { display: flex; flex-direction: column; gap: 2px; line-height: 1.4; overflow: hidden; }
 .user-txt b { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.user-txt span { font-size: 10.5px; color: var(--text-3); }
+.user-txt span { font-size: 10.5px; line-height: 1.3; color: var(--text-3); }
 .user-txt .role-core { color: var(--accent); }
 .user-txt .role-site { color: #f59e0b; }
 
@@ -293,13 +293,21 @@ onMounted(async () => {
   .topbar {
     height: 48px; padding: 0 12px; gap: 6px;
   }
-  .page-title { font-size: 14px; }
+  .page-title {
+    font-size: 14px; white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis; max-width: 30vw;
+  }
+  .topbar > div:first-child { min-width: 0; flex: none; }
   .page-sub { display: none; }
-  .screen-link span { display: none; }
+  .screen-link { display: none; }
+  .topbar :deep(.search-trigger) { max-width: 130px; padding: 0 8px; }
+  .topbar :deep(.search-trigger kbd) { display: none; }
+  .topbar :deep(.search-trigger .ph) { font-size: 11px; }
   .screen-link { padding: 0 8px; }
 
   .content {
     padding: 10px 10px calc(64px + env(safe-area-inset-bottom, 0px));
+    overflow-x: hidden;
   }
 
   .mobile-nav {

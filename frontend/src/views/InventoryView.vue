@@ -539,19 +539,19 @@ const roomLabel = computed(() => roomPath(store.rooms as any, selRoom.value))
             <div><span class="dim">端口数</span><b>{{ devicePorts.length }}</b></div>
           </div>
           <n-data-table :columns="portCols" :data="devicePorts" :max-height="420" size="small"
-                        :bordered="false" :row-key="(r: any) => r.id" />
+                        :bordered="false" :row-key="(r: any) => r.id" :scroll-x="640" />
         </template>
 
         <!-- 机柜：设备表 -->
         <template v-else-if="selRack">
           <n-data-table :columns="deviceCols" :data="rackDevices" size="small"
-                        :bordered="false" :row-key="(r: any) => r.id" />
+                        :bordered="false" :row-key="(r: any) => r.id" :scroll-x="760" />
         </template>
 
         <!-- 默认：本机房全部设备 -->
         <template v-else>
           <n-data-table :columns="deviceCols" :data="roomDevices" size="small"
-                        :bordered="false" :row-key="(r: any) => r.id" />
+                        :bordered="false" :row-key="(r: any) => r.id" :scroll-x="760" />
         </template>
       </div>
     </section>
@@ -693,7 +693,7 @@ const roomLabel = computed(() => roomPath(store.rooms as any, selRoom.value))
 
 /* ============ 响应式 ============ */
 @media (max-width: 900px) {
-  .inv { grid-template-columns: 1fr; height: auto; }
+  .inv { grid-template-columns: minmax(0, 1fr); height: auto; }
   .tree-panel { max-height: 42vh; }
   .detail { min-height: 40vh; }
   .cards { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }

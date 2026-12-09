@@ -931,15 +931,8 @@ function deleteTray(trayId: number) {
 /* ============ 工具栏 ============ */
 function fitAll() {
   if (mode.value === 'rack') {
-    // 按设备实际分布取景：设备集中在顶部时放大该区域，而不是整柜留白
-    const boxes = devBoxes.value
-    if (boxes.length) {
-      const minY = Math.min(...boxes.map(b => b.y)) - 24
-      const maxY = Math.max(...boxes.map(b => b.y + b.height)) + 20
-      cv.fit({ minX: -50, minY, maxX: RACK_W + 60, maxY }, 45)
-    } else {
-      cv.fit({ minX: -50, minY: -10, maxX: RACK_W + 60, maxY: rackH.value + 20 }, 45)
-    }
+    // 始终按整柜取景：设备少时若只框设备会放大到裁掉柜体边框
+    cv.fit({ minX: -50, minY: -16, maxX: RACK_W + 60, maxY: rackH.value + 20 }, 40)
     return
   }
   const all = trays.value

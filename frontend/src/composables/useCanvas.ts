@@ -188,14 +188,17 @@ export function useCanvas(opts: { min?: number; max?: number } = {}) {
   }
 
   /** 适应窗口：传入内容包围盒 */
+  /** 适应窗口：传入内容包围盒。
+   *  窄屏下自动收窄边距，避免小屏被留白吃掉可视面积。 */
   function fit(box: { minX: number; minY: number; maxX: number; maxY: number }, pad = 60) {
     const rect = svgEl.value?.getBoundingClientRect()
     if (!rect) return
+    const effPad = rect.width < 520 ? Math.min(pad, 14) : pad
     const w = Math.max(box.maxX - box.minX, 1)
     const h = Math.max(box.maxY - box.minY, 1)
-    const s = Math.min((rect.width - pad * 2) / w, (rect.height - pad * 2) / h, 1.5)
+    const s = Math.min((rect.width - effPad * 2) / w, (rect.height - effPad * 2) / h, 1.5)
     scale.value = clamp(s)
-    pan.value = { x: pad - box.minX * scale.value, y: pad - box.minY * scale.value }
+    pan.value = { x: effPad - box.minX * scale.value, y: effPad - box.minY * scale.value }
   }
 
   return {
