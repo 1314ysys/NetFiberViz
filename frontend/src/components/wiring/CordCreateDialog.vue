@@ -6,6 +6,7 @@ import { useWiringStore } from '../../stores/wiring'
 import Icon from '../ui/Icon.vue'
 import PortShape from '../canvas/PortShape.vue'
 import { shapeOf, familyColorOf } from '../../utils/portTypes'
+import { cordTypeOptions, DEFAULT_CORD_TYPE } from '../../utils/cordTypes'
 
 const store = useResourceStore()
 const wiring = useWiringStore()
@@ -16,12 +17,12 @@ const show = computed({
   set: (v: boolean) => { wiring.cordOpen = v },
 })
 
-const form = ref({ cord_type: 'LC-LC 单模', length_m: 0, remark: '', force: false })
+const form = ref({ cord_type: DEFAULT_CORD_TYPE, length_m: 0, remark: '', force: false })
 const err = ref('')
 
 watch(show, (v) => {
   if (v) {
-    form.value = { cord_type: 'LC-LC 单模', length_m: 0, remark: '', force: false }
+    form.value = { cord_type: DEFAULT_CORD_TYPE, length_m: 0, remark: '', force: false }
     err.value = ''
     wiring.checkCompat()
   }
@@ -99,7 +100,9 @@ async function submit() {
         <div class="grid2">
           <div>
             <label>跳纤型号</label>
-            <n-input v-model:value="form.cord_type" size="small" placeholder="如 LC-LC 单模" />
+            <n-select v-model:value="form.cord_type" :options="cordTypeOptions()" size="small"
+                      filterable tag clearable :consistent-menu-width="false"
+                      placeholder="选择或输入型号" />
           </div>
           <div>
             <label>长度 (m)</label>

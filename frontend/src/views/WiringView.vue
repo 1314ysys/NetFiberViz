@@ -8,6 +8,7 @@ import StatusTag from '../components/ui/StatusTag.vue'
 import Icon from '../components/ui/Icon.vue'
 import CordHistoryDrawer from '../components/wiring/CordHistoryDrawer.vue'
 import { useViewport } from '../composables/useViewport'
+import { cordTypeOptions, DEFAULT_CORD_TYPE } from '../utils/cordTypes'
 
 const message = useMessage()
 const dialog = useDialog()
@@ -18,7 +19,7 @@ const tab = ref<'cord' | 'inter' | 'core'>('cord')
 /* ---------- 端口选择（跳纤） ---------- */
 const cordA = ref<number | null>(null)
 const cordB = ref<number | null>(null)
-const cordType = ref('LC-LC 单模')
+const cordType = ref(DEFAULT_CORD_TYPE)
 const cordLen = ref<number | null>(null)
 const cordBusy = ref(false)
 
@@ -496,7 +497,8 @@ onMounted(async () => {
               <n-select v-model:value="cordB" :options="portOptions" filterable clearable
                         placeholder="搜索设备名或端口号" />
               <div class="two">
-                <div><label>型号</label><n-input v-model:value="cordType" /></div>
+                <div><label>型号</label><n-select v-model:value="cordType" :options="cordTypeOptions()" filterable tag clearable
+                :consistent-menu-width="false" placeholder="选择或输入型号" /></div>
                 <div><label>长度 (m)</label><n-input-number v-model:value="cordLen" :min="0" style="width:100%" /></div>
               </div>
               <n-button type="primary" block :loading="cordBusy" @click="createCord">
