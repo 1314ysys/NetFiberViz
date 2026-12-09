@@ -19,7 +19,7 @@ router = APIRouter(prefix="/patch-cords", tags=["patch-cords"])
 class CordIn(BaseModel):
     port_a_id: int
     port_b_id: int
-    cord_type: str = "LC-LC 单模"
+    cord_type: str = "LC/UPC-LC/UPC"
     length_m: float = 0
     remark: str = ""
     force: bool = False        # 类型不匹配时强制确认

@@ -1,26 +1,25 @@
 /**
- * 跳纤型号常用值。
+ * 跳纤型号常用值（按「接口/研磨面-接口/研磨面」命名）。
  *
  * 型号在前端是自由文本（后端 String(64)），下拉只负责给出高频选项，
- * 配合 n-select 的 `tag` 允许现场直接输入新型号。
+ * 配合 n-select 的 `tag` 允许现场直接输入未预置的型号。
  */
 export const CORD_TYPE_PRESETS: string[] = [
-  // 光纤跳线：接口组合 + 单/多模
-  'LC-LC 单模',
-  'LC-LC 多模',
-  'LC-SC 单模',
-  'LC-SC 多模',
-  'LC-FC 单模',
-  'LC-ST 单模',
-  'SC-SC 单模',
-  'SC-SC 多模',
-  'SC-FC 单模',
-  'FC-FC 单模',
-  'MPO-MPO 单模',
-  'MPO-LC 单模',
+  // 光纤跳线：两端接口 + 研磨面（UPC 蓝色 / APC 绿色）
+  'LC/UPC-LC/UPC',
+  'LC/UPC-LC/APC',
+  'LC/UPC-FC/APC',
+  'LC/UPC-SC/UPC',
+  'LC/UPC-SC/APC',
+  'FC/APC-FC/APC',
+  'FC/APC-SC/UPC',
+  'SC/UPC-SC/UPC',
+  'SC/UPC-SC/APC',
+  // MPO 主干
+  'MPO/APC-MPO/APC',
+  'MPO/APC-LC/UPC',
   // 铜缆跳线
-  'RJ45-RJ45 超五类',
-  'RJ45-RJ45 六类',
+  'RJ45-RJ45',
 ]
 
 /** 下拉选项 */
@@ -29,4 +28,4 @@ export function cordTypeOptions(): { label: string; value: string }[] {
 }
 
 /** 默认型号 */
-export const DEFAULT_CORD_TYPE = 'LC-LC 单模'
+export const DEFAULT_CORD_TYPE = 'LC/UPC-LC/UPC'

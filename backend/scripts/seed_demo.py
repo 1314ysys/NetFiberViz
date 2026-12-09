@@ -111,7 +111,7 @@ async def main():
 
         S = slot_map
         async def cord(a: Port, b: Port, remark=""):
-            c = PatchCord(port_a_id=a.id, port_b_id=b.id, cord_type="LC-LC 单模", created_by=1, remark=remark)
+            c = PatchCord(port_a_id=a.id, port_b_id=b.id, cord_type="LC/UPC-LC/UPC", created_by=1, remark=remark)
             db.add(c); await db.flush()
             a.status = b.status = "used"
 

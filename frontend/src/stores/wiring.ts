@@ -83,7 +83,7 @@ export const useWiringStore = defineStore('wiring', () => {
       await api.post('/patch-cords', {
         port_a_id: aPort.value.id,
         port_b_id: bPort.value.id,
-        cord_type: v.cord_type || 'LC-LC 单模',
+        cord_type: v.cord_type || 'LC/UPC-LC/UPC',
         length_m: Number(v.length_m || 0),
         remark: v.remark || '',
         force: !!v.force,
