@@ -628,17 +628,36 @@ async function finishTrayDrag(trayId: number) {
     const iy = Math.max(0, Math.min(a.pos_y + TRAY_H, b.pos_y + TRAY_H) - Math.max(a.pos_y, b.pos_y))
     return (ix * iy) / (TRAY_W * TRAY_H)
   }
-  const hits = trays.value.filter(o =>
-    o.id !== t.id &&
-    o.unit_id === pendingUnitId.value &&
-    overlapRatio(t, o) >= 0.5)
+  // 命中所有明显重叠的盘（含已在单元柜内的），据此决定是「并入单元柜」还是「新建单元柜」
+  const hits = trays.value.filter(o => o.id !== t.id && overlapRatio(t, o) >= 0.5)
 
   if (!hits.length) {
     await saveTray(trayId)
     return
   }
 
-  const ids = [t.id, ...hits.map(h => h.id)]
+  // 落在某个已有单元柜上 → 并入该柜
+  const hostUnit = hits.map(h => units.value.find(u => u.id === h.unit_id)).find(Boolean)
+  if (hostUnit) {
+    try {
+      await api.post(`/odf/units/${hostUnit.id}/attach`, { tray_ids: [t.id] })
+      message.success(`已并入单元柜 ${hostUnit.name}`)
+      multiTrays.value = new Set()
+      await loadOdf()
+    } catch (e: any) {
+      message.error(e.response?.data?.detail || '并入失败')
+      await saveTray(trayId)
+    }
+    return
+  }
+
+  // 只与未分组盘重叠 → 组合成新单元柜
+  const looseHits = hits.filter(o => o.unit_id === pendingUnitId.value)
+  if (!looseHits.length) {
+    await saveTray(trayId)
+    return
+  }
+  const ids = [t.id, ...looseHits.map(h => h.id)]
   const all = trays.value.filter(v => ids.includes(v.id))
   try {
     await api.post('/odf/trays/group', {

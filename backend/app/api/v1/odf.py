@@ -254,6 +254,56 @@ async def delete_unit(unit_id: int, db: AsyncSession = Depends(get_db), user=Dep
     return {"ok": True}
 
 
+class TrayAttachIn(BaseModel):
+    tray_ids: list[int]
+
+
+@router.post("/units/{unit_id}/attach")
+async def attach_trays(unit_id: int, body: TrayAttachIn, db: AsyncSession = Depends(get_db),
+                       user=Depends(get_current_user)):
+    """把已有盘加入单元柜：自动命名去重、按柜内顺序排到末尾并重编址。"""
+    unit = (await db.execute(select(OdfUnit).where(OdfUnit.id == unit_id))).scalar_one_or_none()
+    if not unit:
+        raise HTTPException(404, "单元柜不存在")
+    if unit.is_pending:
+        raise HTTPException(400, "不能加入未分组容器")
+    await assert_unit(db, user, unit_id)
+
+    existing = (await db.execute(
+        select(OdfTray).where(OdfTray.unit_id == unit.id)
+        .order_by(OdfTray.seq, OdfTray.id))).scalars().all()
+    used = {t.name for t in existing}
+    next_seq = max([t.seq for t in existing] or [0]) + 1
+    y = (max([t.pos_y for t in existing]) + ROW_H) if existing else unit.pos_y
+
+    moved: list[int] = []
+    for tid in body.tray_ids:
+        t = (await db.execute(select(OdfTray).where(OdfTray.id == tid))).scalar_one_or_none()
+        if not t or t.unit_id == unit.id:
+            continue
+        # 名称去重：优先顺序数字，冲突则加后缀
+        n = len(used) + 1
+        name = str(n)
+        while name in used:
+            n += 1
+            name = str(n)
+        t.name = name
+        used.add(name)
+        t.unit_id = unit.id
+        t.seq = next_seq
+        next_seq += 1
+        t.pos_x = unit.pos_x
+        t.pos_y = y
+        y += ROW_H
+        await _relabel_tray(db, t, tray_prefix(unit, t))
+        moved.append(t.id)
+
+    await audit(db, user.id, "odf_unit", unit.id, "update", after=unit,
+                remark=f"并入 {len(moved)} 个盘")
+    await db.commit()
+    return {"ok": True, "moved": moved}
+
+
 @router.post("/units/{unit_id}/ungroup")
 async def ungroup_unit(unit_id: int, db: AsyncSession = Depends(get_db), user=Depends(get_current_user)):
     """解散单元柜：盘保留当前位置回到未分组。"""

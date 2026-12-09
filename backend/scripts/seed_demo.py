@@ -74,21 +74,40 @@ async def main():
         db.add(cab); await db.flush()
         unit_names = ["A", "B", "C"]
         slot_map: dict[str, Port] = {}
+        # 单元柜自上而下垂直堆叠；每柜 2 盘，柜高 = 2*56 + 46 间距
+        UNIT_TOP = 60
+        UNIT_STEP = 2 * 56 + 46
         for ui, un in enumerate(unit_names, 1):
-            unit = OdfUnit(cabinet_id=cab.id, name=un, seq=ui,
-                           pos_x=60 + (ui - 1) * 340, pos_y=60)
+            uy = UNIT_TOP + (ui - 1) * UNIT_STEP
+            unit = OdfUnit(cabinet_id=cab.id, name=un, seq=ui, pos_x=60, pos_y=uy)
             db.add(unit); await db.flush()
             for ti in (1, 2):
                 tray = OdfTray(unit_id=unit.id, name=str(ti), seq=ti,
-                               pos_x=60 + (ui - 1) * 340, pos_y=60 + (ti - 1) * 56)
+                               pos_x=60, pos_y=uy + (ti - 1) * 56)
                 db.add(tray); await db.flush()
                 for c in range(1, 13):
-                    p = Port(owner_type="odf_slot", owner_id=0, port_no=f"{un}{c}")
+                    # 编址含盘号，保证同一柜内孔位唯一（A1-5 = A 柜 1 盘 5 号孔）
+                    p = Port(owner_type="odf_slot", owner_id=0, port_no=f"{un}{ti}-{c}")
                     db.add(p); await db.flush()
                     slot = OdfSlot(tray_id=tray.id, row_label="", col_no=c, port_id=p.id)
                     db.add(slot); await db.flush()
                     p.owner_id = slot.id
                     slot_map[f"{un}{ti}-{c}"] = p
+
+        # 未分组容器 + 2 块示例盘（演示「拖到盘上自动组合 / 拖到单元柜上并入」）
+        pend = OdfUnit(cabinet_id=cab.id, name="未分组", seq=9999,
+                       pos_x=0, pos_y=0, is_pending=True)
+        db.add(pend); await db.flush()
+        for li in (1, 2):
+            lt = OdfTray(unit_id=pend.id, name=str(li), seq=li,
+                         pos_x=450, pos_y=60 + (li - 1) * 56)
+            db.add(lt); await db.flush()
+            for c in range(1, 13):
+                p = Port(owner_type="odf_slot", owner_id=0, port_no=f"T{lt.id}-{c}")
+                db.add(p); await db.flush()
+                slot = OdfSlot(tray_id=lt.id, row_label="", col_no=c, port_id=p.id)
+                db.add(slot); await db.flush()
+                p.owner_id = slot.id
 
         S = slot_map
         async def cord(a: Port, b: Port, remark=""):
