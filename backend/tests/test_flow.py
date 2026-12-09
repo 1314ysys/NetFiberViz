@@ -57,36 +57,36 @@ async def test_full_flow(auth_client, rack):
     # 2. ODF 盘（1x12）编址 A1..A12
     tray = await _odf_tray(auth_client, rack)
     slots = await _slots(auth_client, tray["id"])
-    assert set(slots) == {f"A{i}" for i in range(1, 13)}
+    assert set(slots) == {f"A1-{i}" for i in range(1, 13)}
 
     # 3. 跳纤：agg XGE0/1/1 → ODF A1；olt GPON0/1 → ODF A12（SFP+/PON 与 LC/UPC 同属光，需 force）
     r = await auth_client.post(f"{API}/patch-cords", json={
-        "port_a_id": p_agg["XGE0/1/1"]["id"], "port_b_id": slots["A1"]["port"]["id"],
+        "port_a_id": p_agg["XGE0/1/1"]["id"], "port_b_id": slots["A1-1"]["port"]["id"],
         "force": True})
     assert r.status_code == 200, r.text
     r = await auth_client.post(f"{API}/patch-cords", json={
-        "port_a_id": p_olt["GPON0/1"]["id"], "port_b_id": slots["A12"]["port"]["id"],
+        "port_a_id": p_olt["GPON0/1"]["id"], "port_b_id": slots["A1-12"]["port"]["id"],
         "force": True})
     assert r.status_code == 200, r.text
 
     # 一端口一跳纤：重复应 409
     r = await auth_client.post(f"{API}/patch-cords", json={
-        "port_a_id": p_agg["XGE0/1/1"]["id"], "port_b_id": slots["A2"]["port"]["id"]})
+        "port_a_id": p_agg["XGE0/1/1"]["id"], "port_b_id": slots["A1-2"]["port"]["id"]})
     assert r.status_code == 409
 
     # 4. 盘间连接 A1↔A2 法兰直通（跳纤占用的孔位仍可做盘间连接：业务上法兰/熔接与跳纤共存于孔位）
     r = await auth_client.post(f"{API}/interconnects",
-                               json={"slot_a_id": slots["A1"]["id"], "slot_b_id": slots["A2"]["id"], "kind": "adapter"})
+                               json={"slot_a_id": slots["A1-1"]["id"], "slot_b_id": slots["A1-2"]["id"], "kind": "adapter"})
     assert r.status_code == 200, r.text
     ic_id = r.json()["id"]
     # 重复盘间连接应 409
     r = await auth_client.post(f"{API}/interconnects",
-                               json={"slot_a_id": slots["A2"]["id"], "slot_b_id": slots["A3"]["id"], "kind": "splice"})
+                               json={"slot_a_id": slots["A1-2"]["id"], "slot_b_id": slots["A1-3"]["id"], "kind": "splice"})
     assert r.status_code == 409
 
     # 5. 端到端 trace：XGE0/1/1 →(跳纤) A1 →(法兰) A2 →(跳纤) XGE0/1/2
     r = await auth_client.post(f"{API}/patch-cords", json={
-        "port_a_id": p_agg["XGE0/1/2"]["id"], "port_b_id": slots["A2"]["port"]["id"],
+        "port_a_id": p_agg["XGE0/1/2"]["id"], "port_b_id": slots["A1-2"]["port"]["id"],
         "force": True})
     assert r.status_code == 200, r.text
     r = await auth_client.get(f"{API}/links/trace",
@@ -107,7 +107,7 @@ async def test_full_flow(auth_client, rack):
     assert len(cores1) == 48 and len(cores2) == 24
 
     # 24 芯成端到 ODF A4..A27？盘只有 12 孔，成端到 A4..A11（8芯演示）+ 芯1↔芯2'(对接熔接)
-    r = await auth_client.put(f"{API}/cores/{cores1[1]['id']}/land", json={"port_id": slots["A4"]["port"]["id"]})
+    r = await auth_client.put(f"{API}/cores/{cores1[1]['id']}/land", json={"port_id": slots["A1-4"]["port"]["id"]})
     assert r.status_code == 200, r.text
     r = await auth_client.put(f"{API}/cores/{cores1[1]['id']}/splice", json={"peer_core_id": cores2[1]["id"]})
     assert r.status_code == 200, r.text

@@ -261,6 +261,17 @@ async function loadOdf() {
   units.value.forEach((u, i) => unitIdx.set(u.id, i))
   const perUnitCount = new Map<number, number>()
 
+  // 预先按单元柜统计盘数量，得到每柜顶部 y（垂直堆叠）
+  const traysPerUnit = new Map<number, number>()
+  for (const tr of t) traysPerUnit.set(tr.unit_id, (traysPerUnit.get(tr.unit_id) ?? 0) + 1)
+  const unitTopY = new Map<number, number>()
+  let cursorY = 60
+  for (const u of units.value) {
+    unitTopY.set(u.id, cursorY)
+    cursorY += Math.max(traysPerUnit.get(u.id) ?? 0, 1) * ROW_H + 46
+  }
+
+  let looseSeq = 0
   const withStats: TrayBox[] = []
   for (const tr of t) {
     const slots = await api.get('/odf/slots', { params: { tray_id: tr.id } })
@@ -268,11 +279,18 @@ async function loadOdf() {
     let px = tr.pos_x ?? 0
     let py = tr.pos_y ?? 0
     if (px === 0 && py === 0) {
-      const ui = unitIdx.get(tr.unit_id) ?? 0
-      const seq = perUnitCount.get(tr.unit_id) ?? 0
-      perUnitCount.set(tr.unit_id, seq + 1)
-      px = 60 + ui * (TRAY_W + 60)
-      py = 60 + seq * ROW_H
+      if (tr.unit_id === pendingUnitId.value) {
+        // 未分组的盘单独排在右侧一列，否则会与第一个单元柜重叠
+        px = 60 + TRAY_W + 90
+        py = 60 + looseSeq * ROW_H
+        looseSeq += 1
+      } else {
+        // 单元柜自上而下垂直排列（物理模型中单元柜是上下堆叠的）
+        const seq = perUnitCount.get(tr.unit_id) ?? 0
+        perUnitCount.set(tr.unit_id, seq + 1)
+        px = 60
+        py = (unitTopY.get(tr.unit_id) ?? 60) + seq * ROW_H
+      }
     }
     withStats.push({
       id: tr.id, unit_id: tr.unit_id, name: tr.name,
@@ -291,9 +309,13 @@ async function loadOdf() {
   // 单元柜自身坐标若未设置，取其首个盘的左上角
   for (const u of units.value) {
     const first = withStats.find(x => x.unit_id === u.id)
+    const top = unitTopY.get(u.id) ?? 60
     if (first && u.pos_x === 0 && u.pos_y === 0) {
       u.pos_x = first.pos_x
       u.pos_y = first.pos_y
+    } else if (!first) {
+      u.pos_x = 60
+      u.pos_y = top
     }
   }
 }
@@ -929,6 +951,23 @@ function deleteTray(trayId: number) {
 }
 
 /* ============ 工具栏 ============ */
+/** 按序号把柜内单元柜自上而下重新排列 */
+const arranging = ref(false)
+async function arrangeVertical() {
+  if (!nodeId.value) return
+  arranging.value = true
+  try {
+    await api.post(`/odf/cabinets/${nodeId.value}/arrange`)
+    await loadOdf()
+    setTimeout(fitAll, 60)
+    message.success('已按序号垂直排列')
+  } catch (e: any) {
+    message.error(e.response?.data?.detail || '排列失败')
+  } finally {
+    arranging.value = false
+  }
+}
+
 function fitAll() {
   if (mode.value === 'rack') {
     // 始终按整柜取景：设备少时若只框设备会放大到裁掉柜体边框
@@ -1003,6 +1042,11 @@ onBeforeUnmount(() => {
       <button class="tb" title="适应窗口" @click="fitAll"><Icon name="fit" :size="14" /></button>
       <n-button v-if="mode === 'rack'" size="small" quaternary @click="openDesigner">
         <template #icon><Icon name="edit" :size="12" /></template>绘制模板
+      </n-button>
+      <n-button v-if="mode === 'odf'" size="small" quaternary :disabled="!canWrite"
+                :loading="arranging" title="按序号把单元柜自上而下重新排列"
+                @click="arrangeVertical">
+        <template #icon><Icon name="grid" :size="12" /></template>垂直排列
       </n-button>
       <n-button size="small" type="primary" secondary :disabled="!canWrite"
                 @click="mode === 'rack' ? newDevice() : newTray()">
@@ -1120,6 +1164,14 @@ onBeforeUnmount(() => {
                 {{ trays.filter(t => t.unit_id === u.id).length }} 盘
               </text>
             </g>
+          </g>
+
+          <!-- 未分组盘的区域标签 -->
+          <g v-if="looseTrays.length" :transform="`translate(${looseTrays[0].pos_x} ${looseTrays[0].pos_y - 22})`"
+             pointer-events="none">
+            <text class="loose-label" font-size="11">
+              未分组 · {{ looseTrays.length }} 盘（拖入单元柜即可归组）
+            </text>
           </g>
 
           <!-- 盘 -->
@@ -1243,6 +1295,8 @@ onBeforeUnmount(() => {
 
 .unit-bg { cursor: move; }
 .unit-bg.sel { stroke: var(--c-inter); stroke-width: 1.6; }
+
+.loose-label { fill: var(--text-3); letter-spacing: .2px; }
 
 .tray { cursor: pointer; }
 .tray.sel > rect:first-child { stroke: var(--accent); stroke-width: 1.5; }

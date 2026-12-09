@@ -22,6 +22,13 @@ class CableIn(BaseModel):
     remark: str = ""
 
 
+class CablePatchIn(BaseModel):
+    name: str | None = None
+    cable_type: str | None = None
+    direction_from: str | None = None
+    remark: str | None = None
+
+
 class CoreLandIn(BaseModel):
     port_id: int | None = None
 
@@ -56,9 +63,56 @@ async def create_cable(body: CableIn, db: AsyncSession = Depends(get_db), user=D
     return to_dict(cable)
 
 
+@router.put("/cables/{cable_id}")
+async def update_cable(cable_id: int, body: CablePatchIn, db: AsyncSession = Depends(get_db),
+                       user=Depends(get_current_user)):
+    """修改光缆属性（不含芯数：改芯数会破坏已有熔接关系）。"""
+    cable = (await db.execute(select(Cable).where(Cable.id == cable_id))).scalar_one_or_none()
+    if not cable:
+        raise HTTPException(404, "光缆不存在")
+    await assert_cable(db, user, cable_id)
+    patch = body.model_dump(exclude_none=True)
+    if not patch:
+        raise HTTPException(400, "没有需要更新的字段")
+    before = Cable(**to_dict(cable))
+    for k, v in patch.items():
+        setattr(cable, k, v)
+    await audit(db, user.id, "cable", cable.id, "update", before=before, after=cable)
+    await db.commit()
+    await db.refresh(cable)
+    return to_dict(cable)
+
+
+@router.delete("/cables/{cable_id}")
+async def delete_cable(cable_id: int, db: AsyncSession = Depends(get_db),
+                       user=Depends(get_current_user)):
+    """删除光缆及其全部纤芯。已熔接/已成端的纤芯需先解除，避免静默破坏台账。"""
+    cable = (await db.execute(select(Cable).where(Cable.id == cable_id))).scalar_one_or_none()
+    if not cable:
+        raise HTTPException(404, "光缆不存在")
+    await assert_cable(db, user, cable_id)
+
+    cores = (await db.execute(select(Core).where(Core.cable_id == cable_id))).scalars().all()
+    busy = [c for c in cores if c.status == "spliced" or c.peer_core_id or c.status == "landed"]
+    if busy:
+        raise HTTPException(
+            409,
+            f"该光缆有 {len(busy)} 根纤芯已成端或已熔接，请先解除后再删除",
+        )
+
+    for c in cores:
+        await db.delete(c)
+    await audit(db, user.id, "cable", cable_id, "delete", before=cable,
+                remark=f"删除光缆及其 {len(cores)} 根纤芯")
+    await db.delete(cable)
+    await db.commit()
+    return {"ok": True, "cores_deleted": len(cores)}
+
+
 @router.get("/cores")
 async def list_cores(cable_id: int, db: AsyncSession = Depends(get_db)):
-    cores = (await db.execute(select(Core).where(Core.cable_id == cable_id).order_by(Core.core_no))).scalars().all()
+    cores = (await db.execute(
+        select(Core).where(Core.cable_id == cable_id).order_by(Core.core_no))).scalars().all()
     out = []
     for c in cores:
         d = to_dict(c)
@@ -117,6 +171,37 @@ async def splice_core(core_id: int, body: CoreSpliceIn, db: AsyncSession = Depen
     await audit(db, user.id, "core", peer.id, "update", after=peer, remark=f"与芯#{core.id}熔接")
     await db.commit()
     return to_dict(core)
+
+
+@router.delete("/cores/{core_id}/splice")
+async def unsplice_core(core_id: int, db: AsyncSession = Depends(get_db),
+                        user=Depends(get_current_user)):
+    """解除熔接：两端同时恢复为未使用，保证对端关系不残留。"""
+    core = (await db.execute(select(Core).where(Core.id == core_id))).scalar_one_or_none()
+    if not core:
+        raise HTTPException(404, "纤芯不存在")
+    if not core.peer_core_id:
+        raise HTTPException(400, "该纤芯未熔接")
+    await assert_cable(db, user, core.cable_id)
+
+    peer = (await db.execute(
+        select(Core).where(Core.id == core.peer_core_id))).scalar_one_or_none()
+    if peer:
+        await assert_cable(db, user, peer.cable_id)
+        pb = Core(**to_dict(peer))
+        peer.peer_core_id = None
+        peer.status = "unused"
+        await audit(db, user.id, "core", peer.id, "update", before=pb, after=peer,
+                    remark=f"解除与芯 {core.core_no} 的熔接")
+
+    before = Core(**to_dict(core))
+    old_peer = core.peer_core_id
+    core.peer_core_id = None
+    core.status = "unused"
+    await audit(db, user.id, "core", core.id, "update", before=before, after=core,
+                remark=f"解除熔接（对端芯#{old_peer}）")
+    await db.commit()
+    return {"ok": True, "unspliced": [core.id, old_peer]}
 
 
 @router.put("/cores/{core_id}/status")

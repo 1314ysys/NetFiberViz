@@ -107,20 +107,23 @@ const cordCols = computed<DataTableColumns<any>>(() => {
       render: (r) => h('span', { class: 'dim mono', style: 'font-size:11px' }, fmtTime(r.updated_at)),
     },
   ]
+  const m = isMobile.value
   return [
-  { title: '#', key: 'id', width: 56, render: (r) => h('span', { class: 'dim mono' }, String(r.id)) },
-  { title: 'A 端', key: 'a', minWidth: isMobile.value ? 130 : 175, render: (r) => store.portLabel(store.portById[r.port_a_id]) },
-  { title: 'B 端', key: 'b', minWidth: isMobile.value ? 130 : 175, render: (r) => store.portLabel(store.portById[r.port_b_id]) },
+  { title: '#', key: 'id', width: m ? 40 : 56, render: (r) => h('span', { class: 'dim mono' }, String(r.id)) },
+  { title: 'A 端', key: 'a', width: m ? 108 : undefined, minWidth: m ? 108 : 175,
+    render: (r) => store.portLabel(store.portById[r.port_a_id]) },
+  { title: 'B 端', key: 'b', width: m ? 108 : undefined, minWidth: m ? 108 : 175,
+    render: (r) => store.portLabel(store.portById[r.port_b_id]) },
   ...opt,
   {
-    title: '记录', key: 'hist', width: 62,
+    title: '记录', key: 'hist', width: isMobile.value ? 54 : 62,
     render: (r) => h(NButton, {
       size: 'tiny', quaternary: true, type: 'primary',
       onClick: () => { historyCordId.value = r.id },
     }, { default: () => '明细' }),
   },
   {
-    title: '', key: 'act', width: 62,
+    title: '', key: 'act', width: isMobile.value ? 52 : 62,
     render: (r) => h(NButton, { size: 'tiny', quaternary: true, type: 'error', onClick: () => removeCord(r.id) },
       { default: () => '拆除' }),
   },
@@ -313,7 +316,22 @@ function toggleCore(which: 'a' | 'b', idx: number, evt: MouseEvent) {
   const c = list[idx]
   if (!c) return
   if (c.status === 'spliced' || c.peer_core_id) {
-    message.warning(`芯 ${c.core_no} 已熔接，不能重复选择`)
+    // 已熔接：提供解除入口，避免做成死路
+    dialog.warning({
+      title: `芯 ${c.core_no} 已熔接`,
+      content: '是否解除该纤芯的熔接关系？两端将同时恢复为未使用。',
+      positiveText: '解除熔接',
+      negativeText: '取消',
+      onPositiveClick: async () => {
+        try {
+          await api.delete(`/cores/${c.id}/splice`)
+          message.success(`芯 ${c.core_no} 已解除熔接`)
+          await Promise.all([loadCores('a'), loadCores('b')])
+        } catch (e: any) {
+          message.error(e.response?.data?.detail || '解除失败')
+        }
+      },
+    })
     return
   }
   const sel = which === 'a' ? selA : selB
@@ -492,7 +510,7 @@ onMounted(async () => {
             <div class="panel-head"><span class="grow">在用跳纤</span><span class="dim">{{ cords.length }} 条</span></div>
             <div class="panel-body no-pad">
               <n-data-table :columns="cordCols" :data="cords" size="small" :bordered="false"
-                            :max-height="480" :row-key="(r: any) => r.id" :scroll-x="isMobile ? 480 : 820">
+                            :max-height="480" :row-key="(r: any) => r.id" :scroll-x="isMobile ? 362 : 820">
                 <template #empty><n-empty description="暂无在用跳纤" size="small" /></template>
               </n-data-table>
             </div>

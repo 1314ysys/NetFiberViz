@@ -277,20 +277,23 @@ const cordCols = computed<DataTableColumns<any>>(() => {
       render: (r) => h('span', { class: 'mono dim', style: 'font-size:11px' }, fmtTime(r.updated_at)),
     },
   ]
+  const m = isMobile.value
   return [
-  { title: '#', key: 'id', width: 56, render: (r) => h('span', { class: 'mono dim' }, String(r.id)) },
-  { title: 'A 端', key: 'a', minWidth: isMobile.value ? 130 : 170, render: (r) => store.portLabel(store.portById[r.port_a_id]) },
-  { title: 'B 端', key: 'b', minWidth: isMobile.value ? 130 : 170, render: (r) => store.portLabel(store.portById[r.port_b_id]) },
+  { title: '#', key: 'id', width: m ? 40 : 56, render: (r) => h('span', { class: 'mono dim' }, String(r.id)) },
+  { title: 'A 端', key: 'a', width: m ? 104 : undefined, minWidth: m ? 104 : 170,
+    render: (r) => store.portLabel(store.portById[r.port_a_id]) },
+  { title: 'B 端', key: 'b', width: m ? 104 : undefined, minWidth: m ? 104 : 170,
+    render: (r) => store.portLabel(store.portById[r.port_b_id]) },
   ...opt,
   {
-    title: '记录', key: 'hist', width: 62,
+    title: '记录', key: 'hist', width: isMobile.value ? 54 : 62,
     render: (r) => h(NButton, {
       size: 'tiny', quaternary: true, type: 'primary',
       onClick: () => { historyCordId.value = r.id },
     }, { default: () => '明细' }),
   },
   {
-    title: '', key: 'act', width: 62,
+    title: '', key: 'act', width: isMobile.value ? 52 : 62,
     render: (r) => h(NButton, {
       size: 'tiny', quaternary: true, type: 'error',
       onClick: () => dialog.warning({
@@ -443,7 +446,7 @@ function portOf(slot: any): Port | null { return slot.port || null }
         </div>
         <div class="panel-body no-pad">
           <n-data-table :columns="cordCols" :data="scopeCords" size="small" :bordered="false"
-                        :max-height="560" :row-key="(r: any) => r.id" :scroll-x="isMobile ? 470 : 800" />
+                        :max-height="560" :row-key="(r: any) => r.id" :scroll-x="isMobile ? 354 : 800" />
         </div>
       </section>
     </div>

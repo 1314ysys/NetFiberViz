@@ -50,8 +50,10 @@ const unitHeat = computed(() => {
     e.total++
     if (p.status === 'used') e.used++
   }
+  // 未分组盘的孔位标签前缀为 T{盘id}，展示为可读名称
+  const pretty = (k: string) => (/^T\d*$/.test(k) ? '未分组' : k)
   return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0]))
-    .map(([unit, v]) => ({ unit, ...v, pct: v.total ? v.used / v.total : 0 }))
+    .map(([unit, v]) => ({ unit: pretty(unit), ...v, pct: v.total ? v.used / v.total : 0 }))
 })
 
 /** 端口占用 Top 设备 */
@@ -284,7 +286,7 @@ function exit() { router.push('/inventory') }
 
 .heat-list { display: flex; flex-direction: column; gap: 9px; }
 .heat-row { display: flex; align-items: center; gap: 10px; }
-.h-unit { width: 16px; font-size: 12px; color: var(--text-2); font-weight: 600; }
+.h-unit { min-width: 16px; flex: none; white-space: nowrap; font-size: 12px; color: var(--text-2); font-weight: 600; }
 .h-bar { flex: 1; height: 7px; background: #0b1220; border-radius: 4px; overflow: hidden; }
 .h-fill { height: 100%; background: linear-gradient(90deg, #22c55e, #eab308, #ef4444); transition: width .6s; }
 .h-num { width: 52px; text-align: right; font-size: 11px; color: var(--text-3); font-family: monospace; }

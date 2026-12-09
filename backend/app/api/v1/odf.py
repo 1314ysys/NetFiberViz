@@ -20,10 +20,22 @@ from app.services.perms import assert_cabinet, assert_room, assert_tray, assert_
 router = APIRouter(prefix="/odf", tags=["odf"])
 
 ROW_H = 56  # 盘在单元柜内的垂直间距（画布单位）
+UNIT_GAP = 46  # 单元柜之间的垂直间距
+TRAY_W = 300  # 盘宽（与前端一致，用于未分组盘的右侧偏移）
 
 
-def slot_label(unit_name: str, row_label: str, col_no: int) -> str:
-    return f"{unit_name}{row_label}{col_no}" if row_label else f"{unit_name}{col_no}"
+def tray_prefix(unit, tray) -> str:
+    """孔位标签前缀 = 单元柜名 + 盘号（未分组用 T{盘id}）。
+
+    必须含盘号，否则同一单元柜内多块盘会出现重复孔位标签（A1、A1…），
+    无法唯一定位物理孔位。
+    """
+    return f"T{tray.id}" if unit.is_pending else f"{unit.name}{tray.seq or tray.id}"
+
+
+def slot_label(prefix: str, row_label: str, col_no: int) -> str:
+    tail = f"{row_label}{col_no}" if row_label else str(col_no)
+    return f"{prefix}-{tail}"
 
 
 # ---------------- 配线柜 ----------------
@@ -202,7 +214,7 @@ async def update_unit(unit_id: int, body: UnitPatchIn, db: AsyncSession = Depend
     if rename:
         # 改名后重新编址该单元下所有盘
         for t in (await db.execute(select(OdfTray).where(OdfTray.unit_id == unit.id))).scalars():
-            await _relabel_tray(db, t, unit.name)
+            await _relabel_tray(db, t, tray_prefix(unit, t))
     await audit(db, user.id, "odf_unit", unit.id, "update", before=before, after=unit)
     await db.commit()
     return to_dict(unit)
@@ -218,9 +230,24 @@ async def delete_unit(unit_id: int, db: AsyncSession = Depends(get_db), user=Dep
         raise HTTPException(400, "未分组容器不可删除")
     await assert_unit(db, user, unit_id)
     pending = await get_or_create_pending_unit(db, unit.cabinet_id)
-    for t in (await db.execute(select(OdfTray).where(OdfTray.unit_id == unit.id))).scalars():
+
+    # 未分组容器里可能已有同名盘（都叫 "1"/"2"），直接搬迁会撞
+    # (unit_id, name) 唯一约束，因此先探测占用名并重命名
+    used = {x.name for x in (await db.execute(
+        select(OdfTray).where(OdfTray.unit_id == pending.id))).scalars()}
+    moving = (await db.execute(
+        select(OdfTray).where(OdfTray.unit_id == unit.id).order_by(OdfTray.seq))).scalars().all()
+    for t in moving:
+        if t.name in used:
+            cand = f"{unit.name}-{t.name}"
+            n = 1
+            while cand in used:
+                cand = f"{unit.name}-{t.name}-{n}"
+                n += 1
+            t.name = cand
+        used.add(t.name)
         t.unit_id = pending.id
-        await _relabel_tray(db, t, f"T{t.id}")
+        await _relabel_tray(db, t, tray_prefix(pending, t))
     await audit(db, user.id, "odf_unit", unit.id, "delete", before=unit)
     await db.delete(unit)
     await db.commit()
@@ -247,7 +274,7 @@ async def _create_tray(db: AsyncSession, unit: OdfUnit, name: str, seq: int,
                    seq=seq, pos_x=pos_x, pos_y=pos_y)
     db.add(tray)
     await db.flush()
-    prefix = f"T{tray.id}" if unit.is_pending else unit.name
+    prefix = tray_prefix(unit, tray)
     for r in range(1, rows + 1):
         row_label = chr(ord("A") + r - 1) if rows == 2 else ""
         for c in range(1, slots_per_row + 1):
@@ -354,7 +381,7 @@ async def update_tray(tray_id: int, body: TrayPatchIn, db: AsyncSession = Depend
         setattr(tray, k, v)
     if body.name is not None:
         unit = (await db.execute(select(OdfUnit).where(OdfUnit.id == tray.unit_id))).scalar_one()
-        await _relabel_tray(db, tray, f"T{tray.id}" if unit.is_pending else unit.name)
+        await _relabel_tray(db, tray, tray_prefix(unit, tray))
     await audit(db, user.id, "odf_tray", tray.id, "update", before=before, after=tray)
     await db.commit()
     return to_dict(tray)
@@ -424,12 +451,65 @@ async def group_trays(body: TrayGroupIn, db: AsyncSession = Depends(get_db), use
         t.unit_id = unit.id
         t.pos_x = body.pos_x
         t.pos_y = body.pos_y + i * ROW_H
-        await _relabel_tray(db, t, unit.name)
+        await _relabel_tray(db, t, tray_prefix(unit, t))
 
     await audit(db, user.id, "odf_unit", unit.id, "create", after=unit, remark="盘组合为单元柜")
     await db.commit()
     await db.refresh(unit)
     return {"unit": to_dict(unit), "trays": len(trays)}
+
+
+@router.post("/cabinets/{cabinet_id}/arrange")
+async def arrange_cabinet(cabinet_id: int, db: AsyncSession = Depends(get_db),
+                          user=Depends(get_current_user)):
+    """按序号把柜内单元柜自上而下垂直排列，盘在各自单元柜内依次向下。
+
+    物理模型中配线柜的单元柜是上下堆叠的，此接口用于一键恢复规整排布。
+    """
+    cab = (await db.execute(
+        select(OdfCabinet).where(OdfCabinet.id == cabinet_id))).scalar_one_or_none()
+    if not cab:
+        raise HTTPException(404, "ODF 配线柜不存在")
+    await assert_cabinet(db, user, cabinet_id)
+
+    units = (await db.execute(
+        select(OdfUnit)
+        .where(OdfUnit.cabinet_id == cabinet_id, OdfUnit.is_pending.is_(False))
+        .order_by(OdfUnit.seq, OdfUnit.id))).scalars().all()
+
+    y = 60.0
+    for u in units:
+        trays = (await db.execute(
+            select(OdfTray).where(OdfTray.unit_id == u.id)
+            .order_by(OdfTray.seq, OdfTray.id))).scalars().all()
+        u.pos_x = 60.0
+        u.pos_y = y
+        ty = y
+        for t in trays:
+            t.pos_x = 60.0
+            t.pos_y = ty
+            ty += ROW_H
+        # 无盘的空单元柜也占一行高度，避免重叠
+        y = max(ty, y + ROW_H) + UNIT_GAP
+
+    await audit(db, user.id, "odf_cabinet", cabinet_id, "update", after=cab,
+                remark=f"垂直排列 {len(units)} 个单元柜")
+
+    # 未分组盘单独排在右侧一列，避免与第一个单元柜重叠
+    pending = (await db.execute(select(OdfUnit).where(
+        OdfUnit.cabinet_id == cabinet_id, OdfUnit.is_pending.is_(True)))).scalar_one_or_none()
+    if pending:
+        loose = (await db.execute(
+            select(OdfTray).where(OdfTray.unit_id == pending.id)
+            .order_by(OdfTray.seq, OdfTray.id))).scalars().all()
+        ly = 60.0
+        for t in loose:
+            t.pos_x = 60.0 + TRAY_W + 90
+            t.pos_y = ly
+            ly += ROW_H
+
+    await db.commit()
+    return {"ok": True, "units": len(units)}
 
 
 @router.get("/cabinets/{cabinet_id}/layout")
