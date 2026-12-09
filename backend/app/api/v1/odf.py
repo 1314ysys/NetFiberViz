@@ -8,7 +8,7 @@
 """
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import get_db
@@ -441,7 +441,12 @@ async def group_trays(body: TrayGroupIn, db: AsyncSession = Depends(get_db), use
             raise HTTPException(404, f"盘 {tid} 不存在")
         trays.append(t)
 
-    unit = OdfUnit(cabinet_id=body.cabinet_id, name=body.name, seq=1,
+    # 序号取现有最大 +1，硬编码会导致多个单元柜抢同一序号、无法按序排列
+    max_seq = (await db.execute(
+        select(func.max(OdfUnit.seq)).where(
+            OdfUnit.cabinet_id == body.cabinet_id,
+            OdfUnit.is_pending.is_(False)))).scalar() or 0
+    unit = OdfUnit(cabinet_id=body.cabinet_id, name=body.name, seq=max_seq + 1,
                    pos_x=body.pos_x, pos_y=body.pos_y)
     db.add(unit)
     await db.flush()

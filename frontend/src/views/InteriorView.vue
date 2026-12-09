@@ -231,7 +231,7 @@ function findFreeU(selfId: number, wantU: number, uh: number): number | null {
 }
 
 /* ============ ODF 配线柜 ============ */
-interface UnitBox { id: number; name: string; pos_x: number; pos_y: number }
+interface UnitBox { id: number; name: string; pos_x: number; pos_y: number; seq?: number }
 interface TrayBox {
   id: number; unit_id: number; name: string; pos_x: number; pos_y: number
   slots: number; used: number; rows: number; perRow: number
@@ -318,6 +318,23 @@ async function loadOdf() {
       u.pos_y = top
     }
   }
+}
+
+/** 下一个可用的单元柜标识：跳过已占用的字母，避免重名 */
+function nextUnitName(): string {
+  const used = new Set(units.value.map(u => u.name))
+  for (let i = 0; i < 26; i++) {
+    const c = String.fromCharCode(65 + i)
+    if (!used.has(c)) return c
+  }
+  let n = 1
+  while (used.has(`U${n}`)) n++
+  return `U${n}`
+}
+
+/** 下一个序号：按现有最大 seq + 1，删除中间单元后也不会重号 */
+function nextUnitSeq(): number {
+  return units.value.length ? Math.max(...units.value.map(u => u.seq ?? 0)) + 1 : 1
 }
 
 /** 单元柜包围盒（由其内部盘推导） */
@@ -513,6 +530,13 @@ function startDeviceDrag(evt: PointerEvent, d: DevBox) {
 
 function startTrayDrag(evt: PointerEvent, t: TrayBox) {
   evt.stopPropagation()
+  // 盘已归属单元柜时，拖动应整体平移该柜；
+  // 否则拖动边缘的盘会把单元包围盒撑大或缩小，看起来像卡片被拉伸
+  const owner = units.value.find(u => u.id === t.unit_id)
+  if (owner) {
+    multiTrays.value = new Set()
+    return startUnitDrag(evt, owner)
+  }
   if (evt.ctrlKey || evt.metaKey) {
     const s = new Set(multiTrays.value)
     s.has(t.id) ? s.delete(t.id) : s.add(t.id)
@@ -586,8 +610,51 @@ function onPointerUp(evt?: PointerEvent) {
   dragCtx = null
   if (!key || !ctx) return
   if (ctx.kind === 'device') return saveDeviceU(ctx.id)
-  if (ctx.kind === 'tray') return saveTray(ctx.id)
+  if (ctx.kind === 'tray') return finishTrayDrag(ctx.id)
   return saveUnit(ctx.id)
+}
+
+/** 盘拖拽结束：重叠到另一块未分组盘就自动组成单元柜 */
+async function finishTrayDrag(trayId: number) {
+  const t = trays.value.find(v => v.id === trayId)
+  if (!t || t.unit_id !== pendingUnitId.value) {
+    await saveTray(trayId)
+    return
+  }
+
+  // 计算与其它未分组盘的重叠比例（按盘面积）
+  const overlapRatio = (a: TrayBox, b: TrayBox) => {
+    const ix = Math.max(0, Math.min(a.pos_x + TRAY_W, b.pos_x + TRAY_W) - Math.max(a.pos_x, b.pos_x))
+    const iy = Math.max(0, Math.min(a.pos_y + TRAY_H, b.pos_y + TRAY_H) - Math.max(a.pos_y, b.pos_y))
+    return (ix * iy) / (TRAY_W * TRAY_H)
+  }
+  const hits = trays.value.filter(o =>
+    o.id !== t.id &&
+    o.unit_id === pendingUnitId.value &&
+    overlapRatio(t, o) >= 0.5)
+
+  if (!hits.length) {
+    await saveTray(trayId)
+    return
+  }
+
+  const ids = [t.id, ...hits.map(h => h.id)]
+  const all = trays.value.filter(v => ids.includes(v.id))
+  try {
+    await api.post('/odf/trays/group', {
+      cabinet_id: nodeId.value,
+      tray_ids: ids,
+      name: nextUnitName(),
+      pos_x: Math.min(...all.map(v => v.pos_x)),
+      pos_y: Math.min(...all.map(v => v.pos_y)),
+    })
+    message.success(`已自动组合 ${ids.length} 个盘为单元柜`)
+    multiTrays.value = new Set()
+    await loadOdf()
+  } catch (e: any) {
+    message.error(e.response?.data?.detail || '自动组合失败')
+    await saveTray(trayId)
+  }
 }
 
 async function saveDeviceU(deviceId: number) {
@@ -666,17 +733,36 @@ function openTrayMenu(evt: MouseEvent, t: TrayBox) {
   }
   selected.value = { kind: 'tray', id: t.id }
   const n = multiTrays.value.size
+  const owner = units.value.find(u => u.id === t.unit_id)
+  const items: MenuItem[] = [
+    { key: 'enter', label: '进入端口视图', hint: '双击' },
+    { key: 'group', label: n > 1 ? `组合为单元柜（${n} 个盘）` : '组合为单元柜…', disabled: !canWrite.value },
+  ]
+  if (owner) {
+    items.push({ key: 'detach', label: `移出单元柜 ${owner.name}`, disabled: !canWrite.value })
+  }
+  items.push(
+    { key: 'rename', label: '重命名盘…', disabled: !canWrite.value },
+    { key: 'div', label: '', divider: true },
+    { key: 'delete', label: '删除盘', danger: true, disabled: !canWrite.value },
+  )
   menu.value = {
     show: true, x: evt.clientX, y: evt.clientY,
     title: n > 1 ? `已选 ${n} 个盘` : `${t.name} 盘`,
     target: { kind: 'tray', id: t.id },
-    items: [
-      { key: 'enter', label: '进入端口视图', hint: '双击' },
-      { key: 'group', label: n > 1 ? `组合为单元柜（${n} 个盘）` : '组合为单元柜…', disabled: !canWrite.value },
-      { key: 'rename', label: '重命名盘…', disabled: !canWrite.value },
-      { key: 'div', label: '', divider: true },
-      { key: 'delete', label: '删除盘', danger: true, disabled: !canWrite.value },
-    ],
+    items,
+  }
+}
+
+/** 把盘移回未分组（保留坐标） */
+async function detachTray(trayId: number) {
+  if (!pendingUnitId.value) return
+  try {
+    await api.put(`/odf/trays/${trayId}`, { unit_id: pendingUnitId.value })
+    message.success('已移出单元柜')
+    await loadOdf()
+  } catch (e: any) {
+    message.error(e.response?.data?.detail || '移出失败')
   }
 }
 
@@ -720,6 +806,7 @@ function onMenuSelect(key: string) {
   if (key === 'add-tray' && t.kind === 'unit') return newTray(t.id)
   if (key === 'ungroup' && t.kind === 'unit') return ungroupUnit(t.id)
   if (key === 'group') return groupTrays()
+  if (key === 'detach' && t.kind === 'tray') return detachTray(t.id)
   if (key === 'delete' && t.kind === 'tray') return deleteTray(t.id)
 }
 
@@ -858,16 +945,19 @@ function newTray(unitId?: number) {
 
 function newUnit() {
   if (mode.value !== 'odf') return
-  const nextName = String.fromCharCode(65 + units.value.length)
+  const nextName = nextUnitName()
   openDlg('新建单元柜', [
     { key: 'name', label: '单元柜标识', required: true, default: nextName, placeholder: '如 D' },
     { key: 'tray_count', label: '内含盘数', type: 'number', default: 2, min: 0 },
   ], {}, async (v) => {
-    const maxX = units.value.length ? Math.max(...units.value.map(u => u.pos_x)) + 340 : 60
+    // 追加到现有单元柜下方，保持自上而下的顺序
+    const bottomY = units.value.length
+      ? Math.max(...units.value.map(u => u.pos_y)) + 220
+      : 60
     try {
       await api.post('/odf/units', {
-        cabinet_id: nodeId.value, name: v.name, seq: units.value.length + 1,
-        tray_count: Number(v.tray_count || 0), pos_x: maxX, pos_y: 60,
+        cabinet_id: nodeId.value, name: v.name, seq: nextUnitSeq(),
+        tray_count: Number(v.tray_count || 0), pos_x: 60, pos_y: bottomY,
       })
       message.success('单元柜已创建'); dlg.value.show = false
       await loadOdf()
@@ -904,13 +994,13 @@ function renameTray(trayId: number) {
 
 function groupTrays() {
   const ids = [...multiTrays.value]
-  if (!ids.length) return message.warning('请先选择要组合的盘（Ctrl+鍗曞嚮澶氶€夛級')
+  if (!ids.length) return message.warning('请先选择要组合的盘（Ctrl+单击多选）')
   const sel = trays.value.filter(t => ids.includes(t.id))
   const minX = Math.min(...sel.map(t => t.pos_x))
   const minY = Math.min(...sel.map(t => t.pos_y))
   openDlg('组合为单元柜', [
     { key: 'name', label: '单元柜标识', required: true, placeholder: '如 A' },
-  ], { name: String.fromCharCode(65 + units.value.length) }, async (v) => {
+  ], { name: nextUnitName() }, async (v) => {
     try {
       await api.post('/odf/trays/group', {
         cabinet_id: nodeId.value, tray_ids: ids, name: v.name, pos_x: minX, pos_y: minY,
