@@ -50,7 +50,7 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="NetFiberViz", version="1.0.0", lifespan=lifespan)
+app = FastAPI(title="NetFiberViz", version="1.1.0", lifespan=lifespan)
 
 # CORS：默认不启用（同源部署）。仅在显式配置来源时挂载，且不使用通配符
 _origins = settings.cors_origin_list

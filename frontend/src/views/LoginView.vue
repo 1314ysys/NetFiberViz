@@ -56,7 +56,7 @@ const FEATURES = [
             <div><b>{{ f.t }}</b><em>{{ f.d }}</em></div>
           </li>
         </ul>
-        <div class="ver">v1.0 · 内网部署 · FastAPI + MySQL</div>
+        <div class="ver">v1.1 · 内网部署 · FastAPI + MySQL</div>
       </div>
     </section>
 

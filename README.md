@@ -2,7 +2,7 @@
 
 机房跳纤布线可视化管理系统 —— 面向运营商机房的物理连接台账、可视化组态与 LLDP 自动布线平台。
 
-[![Version](https://img.shields.io/badge/version-1.0-blue)]()
+[![Version](https://img.shields.io/badge/version-1.1-blue)]()
 [![Backend](https://img.shields.io/badge/backend-FastAPI-009688)]()
 [![Frontend](https://img.shields.io/badge/frontend-Vue3-42b883)]()
 [![Database](https://img.shields.io/badge/database-MySQL%208%20%7C%20SQLite-4479A1)]()
@@ -17,12 +17,10 @@
 - **端口状态可视化**：空闲/在用/预留/故障四态分布，端口故障强提示至机房画布
 - **设备面板设计器**：自绘设备外形与端口布局，也可从 31 个内置机型模板选择
 - **布线**：跳纤、盘间连接（熔接/法兰）、纤芯熔接（批量映射规则）
-- **跳纤变更追踪**：每条跳纤记录最后更新时间、更新人、现场复核时间，并提供独立变更时间线（字段级 diff）
 - **LLDP 自动布线**：邻居表导入 → 匹配预览 → 一键生成
 - **全局搜索**：`Ctrl+K` 跨机房/机柜/设备/端口/连接定位
 - **权限**：核心机房管理员（全量）/ 前端机房管理员（仅授权机房及其子机房）
 - **审计**：全部写操作留痕（before/after + 操作人），可导出
-- **移动端**：响应式三档布局；画布支持双指缩放、长按菜单、双击放大
 
 ## 技术栈
 
@@ -35,43 +33,23 @@
 
 ## 快速开始
 
-### 获取镜像
-
-**方式 A：下载 Release 中的离线镜像（推荐，无需构建）**
-
-从 [Releases v1.0](https://github.com/1314ysys/NetFiberViz/releases/tag/v1.0) 下载 `netfiberviz-1.0.tar.gz`（78 MB），然后：
+### 方式一：容器（推荐）
 
 ```bash
-gunzip -c netfiberviz-1.0.tar.gz | podman load
-```
+podman build -t netfiberviz:1.1 .
 
-**方式 B：本地构建**
-
-```bash
-podman build -t netfiberviz:1.0 .
-
-# 国内网络（npm / pip 走镜像加速）
-podman build -t netfiberviz:1.0 \
-  --build-arg NPM_REGISTRY=https://registry.npmmirror.com \
-  --build-arg PIP_INDEX=https://pypi.tuna.tsinghua.edu.cn/simple .
-```
-
-> 基础镜像也可替换：`--build-arg PYTHON_IMAGE=... --build-arg NODE_IMAGE=...`
-
-### 运行
-
-```bash
 podman run -d --name netfiberviz -p 8000:8000 \
   -e ENV=prod \
   -e JWT_SECRET="$(openssl rand -base64 48)" \
   -e INIT_ADMIN_PASSWORD='YourStrongPassw0rd' \
   -v netfiberviz-data:/app/data \
-  netfiberviz:1.0
+  netfiberviz:1.1
 
 # 访问 http://localhost:8000
 ```
 
 ### 方式二：源码运行
+
 ```bash
 # 后端
 cd backend
